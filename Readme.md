@@ -1,7 +1,7 @@
 # Data-Analysis-Projects
 
 A collection of data analysis and machine learning laboratory projects implemented in Python using Jupyter Notebook.
-The repository covers data exploration, visualization, statistical analysis, linear regression, classification, ensemble methods, and clustering.
+The repository covers data exploration, visualization, statistical analysis, linear regression, classification, ensemble methods, clustering, dimensionality reduction, and LLM-assisted analytics.
 Labs 2–6 also include optional interactive pages built with **Streamlit**, combined into **one multipage web app**.
 
 ## Labs
@@ -210,6 +210,99 @@ K-Means gives the best Silhouette Score on both datasets, but all values stay be
 * the 2D/3D cluster plot is rebuilt and the Silhouette Score is recalculated on every change
 * extras: choice of the clustering space (2 PCA components or all features), sample size, a table for comparing saved configurations, cluster profiles, and helper plots (elbow method, k-distance graph, dendrogram)
 
+### Lab 7 — Dimensionality Reduction
+
+Application of linear and non-linear dimensionality reduction methods to two multidimensional datasets: **Wine** (178 samples, 13 features, 3 classes) and **Breast Cancer Wisconsin** (569 samples, 30 features, 2 classes). Both datasets are built into `scikit-learn`, so no download is needed. Features are standardized with `StandardScaler`; class labels are not used by the methods and serve only for coloring the plots and for the final modeling experiment.
+
+The lab includes PCA with selection of the number of components, two non-linear methods (t-SNE and UMAP) with experiments on their key hyperparameters, a visual and numerical comparison of the 2D projections, and a check of how PCA compression affects the quality and the training time of a classifier.
+
+**Topics:**
+
+* The curse of dimensionality and the need for feature scaling
+* PCA: explained variance ratio, cumulative variance, minimum number of components for 85% and 95% of variance
+* t-SNE: influence of `perplexity` (5, 15, 30, 50)
+* UMAP: influence of `n_neighbors` (5, 15, 50) and `min_dist` (0.0, 0.1, 0.5)
+* Visual comparison of PCA, t-SNE, and UMAP on a plane
+* Projection quality metrics: Silhouette Score by true classes and Trustworthiness (k=10)
+* Effect of PCA compression on Random Forest and Logistic Regression (F1-score on the test set, 5-fold cross-validation, training time)
+* No data leakage: the split is done first, `StandardScaler` and `PCA` are fitted only on the training part
+
+**Number of PCA components:**
+
+| Dataset | Features | 85% of variance | 95% of variance | Variance in 2 components |
+|---|---|---|---|---|
+| Wine | 13 | 6 | 10 | 55.4% |
+| Breast Cancer | 30 | 6 | 10 | 63.2% |
+
+**Quality of 2D projections (final parameters: `perplexity=30`, `n_neighbors=15`, `min_dist=0.1`):**
+
+| Dataset | Method | Silhouette (by classes) | Trustworthiness |
+|---|---|---|---|
+| Wine | PCA | 0.526 | 0.888 |
+| Wine | t-SNE | 0.563 | 0.956 |
+| Wine | UMAP | 0.582 | 0.953 |
+| Breast Cancer | PCA | 0.438 | 0.871 |
+| Breast Cancer | t-SNE | 0.466 | 0.950 |
+| Breast Cancer | UMAP | 0.507 | 0.925 |
+
+**PCA before classification (Breast Cancer, 30 → 10 features, 95.6% of variance kept):**
+
+| Model | F1 before | F1 after | F1 CV before | F1 CV after | Fit time before | Fit time after |
+|---|---|---|---|---|---|---|
+| Random Forest | 0.954 | 0.967 | 0.962 | 0.959 | 765.5 ms | 711.0 ms |
+| Logistic Regression | 0.991 | 0.976 | 0.979 | 0.982 | 5.5 ms | 5.2 ms |
+
+The number of features is reduced three times with no meaningful loss of quality: the differences are within about ±0.015 and look like noise on such a small test set. The time gain is small because the models are trained in milliseconds on 569 rows. The notebook ends with conclusions about the methods: PCA is stable and reproducible, while t-SNE and UMAP give clearer groups but depend on their parameters and randomness, and distances between clusters on their plots should not be over-interpreted.
+
+**Notebook:** `lab7_dimensionality_reduction.ipynb`
+
+---
+
+### Lab 8 — LLM for Tabular Data Analytics
+
+Integration of a large language model into the classical data analysis workflow. The lab uses the **E-Commerce Customer Behavior & Sales Analysis (TR)** dataset from Kaggle (17,049 orders of an online store, 18 original columns, target `rating` is the customer rating from 1 to 5). The model is called through the OpenAI-compatible **OpenRouter** API (`openrouter/free`) with plain `requests`, so no extra SDK is needed.
+
+The model never sees the raw table: only a random sample of **100 rows** is used to build the schema and the summary statistics that go into the prompts. The full dataset is used only to check the hypothesis proposed by the model.
+
+The lab includes automatic feature engineering, generation of a statistical hypothesis from a text summary, automatic report generation (Prompt-to-Report), and validation of all three results.
+
+**Topics:**
+
+* Calling an LLM through the OpenRouter API, asking for answers in JSON and parsing them
+* Feature engineering by LLM: the model gets column names and types and suggests 4 new features, which are then implemented in `pandas`
+* Statistical summary for the model: correlation matrix, outliers (IQR rule), missing values, mean rating by categorical groups
+* Hypothesis generation: hidden business dependencies and one hypothesis with `variable_x`, `variable_y`, and expected direction
+* Prompt-to-Report: key metrics are sent to the model, which writes a short management report in Markdown (system prompt forbids greetings and polite filler)
+* Validation: expert scoring of features, hypothesis test on the full dataset (Spearman correlation, `alpha = 0.05`), automatic checks of the report
+
+**Features suggested by the model and implemented in the notebook:**
+
+| Feature | Meaning |
+|---|---|
+| `discount_share` | Share of the discount in the amount before discount |
+| `amount_per_item` | Average price of one item in the order |
+| `engagement_rate` | Pages viewed per minute of the session |
+| `delivery_speed_bucket` | Delivery speed category (fast / medium / slow) by days |
+
+All 4 ideas referred to existing columns. Expert scores (1–5): mean usefulness 3.5, mean feasibility 5.0.
+
+**Hypothesis check:**
+
+*"The customer rating decreases as the number of viewed pages grows"* (`Pages_Viewed` → `rating`, expected direction: negative)
+
+| Data | n | Spearman | p-value | Verdict |
+|---|---|---|---|---|
+| Sample of 100 rows | 100 | -0.232 | 0.0205 | confirmed |
+| Full dataset | 17,049 | -0.008 | 0.306 | not confirmed |
+
+The relation found on the small sample disappears on the full data, which shows why LLM hypotheses must be verified by statistical tests and why correlations on 100 rows are noisy.
+
+**Report validation:** the generated report passed all 4 automatic checks: no polite filler, all top-3 products (categories) are mentioned, all numbers are present in the input metrics, and the length is 136 words (limit is 200).
+
+> The notebook asks for an OpenRouter API key (`getpass`), so it needs internet access and a key. LLM answers differ between runs, so the features, hypothesis, and report can change after a restart. The dataset has no product names, so categories are used as products. The lab has no Streamlit page.
+
+**Notebook:** `lab8_llm.ipynb`
+
 ---
 
 ## Interactive Web App
@@ -274,6 +367,8 @@ Use the menu on the left to switch between the labs. All settings are in the sid
 * SciPy
 * XGBoost
 * LightGBM
+* UMAP (`umap-learn`)
+* Requests (OpenRouter API)
 * Joblib
 * Streamlit
 * KaggleHub
@@ -298,6 +393,8 @@ Data-Analysis-Projects/
 ├── lab4_classification_analysis.ipynb
 ├── lab5_ensembles.ipynb
 ├── lab6_clustering.ipynb
+├── lab7_dimensionality_reduction.ipynb
+├── lab8_llm.ipynb
 ├── app.py
 ├── requirements.txt
 └── README.md
